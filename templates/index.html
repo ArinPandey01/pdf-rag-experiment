@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF Assistant</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: clamp(48px, 15vh, 140px) 20px 40px;
+      background: #f7f7f6;
+      color: #202020;
+      font: 15px/1.55 Arial, Helvetica, sans-serif;
+    }
+    main { max-width: 440px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: 36px; line-height: 1.15; letter-spacing: -1.5px; }
+    .intro { color: #666; margin: 0 0 28px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e1e1df;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 3px 12px #00000005;
+    }
+    form { display: grid; gap: 16px; }
+    label, .file-name { font-weight: 600; }
+    input[type="file"] { width: 100%; min-width: 0; color: #555; font: inherit; }
+    input::file-selector-button {
+      color: #222; background: #f4f4f3; border: 1px solid #dededc;
+      border-radius: 7px; padding: 10px 12px; margin-right: 10px;
+      font: inherit; cursor: pointer;
+    }
+    button, .primary {
+      display: block; width: 100%; border: 0; padding: 13px 16px;
+      border-radius: 8px; background: #242424; color: white;
+      font: 600 15px/1.4 Arial, Helvetica, sans-serif;
+      text-align: center; text-decoration: none; cursor: pointer;
+    }
+    button:hover, .primary:hover { background: #444; }
+    button:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 3px solid #7ca48a; outline-offset: 3px; }
+    .secondary {
+      background: transparent; color: #666; font-weight: 400;
+      margin-top: 6px; padding-bottom: 0;
+    }
+    .secondary:hover { background: transparent; color: #222; }
+    .message { margin: 0; font-size: 13px; color: #666; }
+    .message.error { color: #a12c2c; }
+    .file { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .file-icon {
+      width: 42px; height: 42px; flex: 0 0 42px; border-radius: 10px;
+      background: #eaf4ed; color: #287348; font-size: 21px;
+      display: grid; place-items: center;
+    }
+    .file-info { min-width: 0; }
+    .file-name { overflow-wrap: anywhere; }
+    .success-label { font-size: 13px; color: #287348; }
+    details { margin: 16px 0 0; font-size: 12px; color: #747474; overflow-wrap: anywhere; }
+    summary { cursor: pointer; }
+    #document-id { margin: 6px 0 0; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>PDF Assistant</h1>
+    <p class="intro">Upload a PDF to ask questions about it.</p>
+
+    <div class="card">
+      <form id="upload-form" action="/upload" method="post" enctype="multipart/form-data">
+        <label for="file">Choose a document</label>
+        <input id="file" name="file" type="file" accept=".pdf,application/pdf" required>
+        <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+        <button id="upload-button" type="submit">Upload PDF</button>
+      </form>
+
+      <section id="success" hidden aria-label="Upload complete">
+        <div class="file">
+          <div class="file-icon" aria-hidden="true">✓</div>
+          <div class="file-info">
+            <div class="file-name" id="filename"></div>
+            <div class="success-label" role="status">Document uploaded</div>
+          </div>
+        </div>
+        <a class="primary" id="chat-link" href="/chat">Start chatting</a>
+        <button class="secondary" id="reset-button" type="button">Upload another PDF</button>
+        <details>
+          <summary>Document ID</summary>
+          <p id="document-id"></p>
+        </details>
+      </section>
+    </div>
+  </main>
+  <script>
+    const form = document.getElementById("upload-form");
+    const fileInput = document.getElementById("file");
+    const uploadButton = document.getElementById("upload-button");
+    const message = document.getElementById("message");
+    const success = document.getElementById("success");
+    const chatLink = document.getElementById("chat-link");
+    const resetButton = document.getElementById("reset-button");
+
+    function showMessage(text, isError = false) {
+      message.textContent = text;
+      message.classList.toggle("error", isError);
+      message.hidden = !text;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const file = fileInput.files[0];
+      if (!file || !file.name.toLowerCase().endsWith(".pdf")) {
+        showMessage("Please choose a PDF file.", true);
+        return;
+      }
+
+      const body = new FormData(form);
+      fileInput.disabled = true;
+      uploadButton.disabled = true;
+      uploadButton.textContent = "Uploading…";
+      showMessage("Sending your document…");
+
+      try {
+        const response = await fetch("/upload", { method: "POST", body });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || data?.status === "error") {
+          throw new Error(typeof data?.detail === "string" ? data.detail : "Upload failed. Please try again.");
+        }
+        if (typeof data?.document_id !== "string" || !data.document_id) {
+          throw new Error("The server did not return a document ID.");
+        }
+
+        document.getElementById("filename").textContent = data.filename || file.name;
+        document.getElementById("document-id").textContent = data.document_id;
+        chatLink.href = "/chat?document_id=" + encodeURIComponent(data.document_id);
+        form.hidden = true;
+        success.hidden = false;
+        chatLink.focus();
+      } catch (error) {
+        showMessage(error.message || "Unable to upload the PDF.", true);
+      } finally {
+        fileInput.disabled = false;
+        uploadButton.disabled = false;
+        uploadButton.textContent = "Upload PDF";
+      }
+    });
+
+    resetButton.addEventListener("click", () => {
+      form.reset();
+      showMessage("");
+      success.hidden = true;
+      form.hidden = false;
+      fileInput.focus();
+    });
+
+    fileInput.addEventListener("change", () => showMessage(""));
+  </script>
+</body>
+</html>
