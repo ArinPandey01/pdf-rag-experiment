@@ -831,12 +831,14 @@ source = { virtual = "." }
 dependencies = [
     { name = "fastapi", extra = ["standard"] },
     { name = "pymupdf" },
+    { name = "requests" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.170.5" },
     { name = "pymupdf", specifier = ">=2.3" },
+    { name = "requests", specifier = ">=2.34.2" },
 ]
 
 [[package]]
